@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Galaxy Explorer Ultimate</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    overflow:hidden;
+    background:black;
+    font-family:Segoe UI,sans-serif;
+}
+
+canvas{
+    display:block;
+
+    background:
+    radial-gradient(circle at center,
+    #08111f 0%,
+    #02060d 45%,
+    #000 100%);
+}
+
+/* UI */
+
+.ui{
+    position:fixed;
+    top:20px;
+    left:20px;
+
+    z-index:100;
+
+    color:white;
+
+    padding:18px;
+
+    min-width:220px;
+
+    border-radius:18px;
+
+    background:rgba(255,255,255,.05);
+
+    border:1px solid rgba(255,255,255,.08);
+
+    backdrop-filter:blur(12px);
+}
+
+.title{
+    color:#61dafb;
+    font-size:24px;
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+.stat{
+    margin:8px 0;
+}
+
+.guide{
+    position:fixed;
+    bottom:20px;
+    left:20px;
+
+    color:#aaa;
+
+    z-index:100;
+}
+
+/* GAME OVER */
+
+#gameOver{
+    position:fixed;
+    inset:0;
+
+    background:rgba(0,0,0,.92);
+
+    display:none;
+
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+
+    color:white;
+
+    z-index:999;
+}
+
+#gameOver h1{
+    font-size:64px;
+    color:#ff4d4d;
+}
+
+#gameOver button{
+
+    margin-top:25px;
+
+    padding:15px 35px;
+
+    border:none;
+    border-radius:40px;
+
+    background:#61dafb;
+
+    font-size:18px;
+    font-weight:bold;
+
+    cursor:pointer;
+}
+
+/* MOBILE */
+
+#joystick{
+    position:fixed;
+
+    left:40px;
+    bottom:40px;
+
+    width:120px;
+    height:120px;
+
+    border-radius:50%;
+
+    background:rgba(255,255,255,.05);
+
+    border:2px solid rgba(255,255,255,.08);
+
+    display:none;
+
+    z-index:200;
+}
+
+#stick{
+    position:absolute;
+
+    width:50px;
+    height:50px;
+
+    left:50%;
+    top:50%;
+
+    border-radius:50%;
+
+    background:#61dafb;
+
+    transform:translate(-50%,-50%);
+}
+
+@media(pointer:coarse){
+
+    #joystick{
+        display:block;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="ui">
+
+<div class="title">
+🚀 GALAXY EXPLORER
+</div>
+
+<div class="stat">
+⭐ Score:
+<span id="score">0</span>
+</div>
+
+<div class="stat">
+❤️ Shield:
+<span id="hp">5</span>
+</div>
+
+<div class="stat">
+🔋 Fuel:
+<span id="fuel">100</span>%
+</div>
+
+</div>
+
+<div class="guide">
+WASD / Arrow Keys
+</div>
+
+<div id="gameOver">
+
+<h1>MISSION FAILED</h1>
+
+<p id="finalScore"></p>
+
+<button onclick="restartGame()">
+PLAY AGAIN
+</button>
+
+</div>
+
+<div id="joystick">
+<div id="stick"></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+
+/* =========================
+CANVAS
+========================= */
+
+const canvas =
+document.getElementById("game");
+
+const ctx =
+canvas.getContext("2d");
+
+let w,h;
+
+function resize(){
+
+    w = canvas.width = innerWidth;
+    h = canvas.height = innerHeight;
+}
+
+resize();
+
+addEventListener("resize",resize);
+
+/* =========================
+HELPERS
+========================= */
+
+function random(min,max){
+
+    return Math.random()*(max-min)+min;
+}
+
+/* =========================
+WORLD
+========================= */
+
+const WORLD = 7000;
+
+/* =========================
+UI
+========================= */
+
+const scoreEl =
+document.getElementById("score");
+
+const hpEl =
+document.getElementById("hp");
+
+const fuelEl =
+document.getElementById("fuel");
+
+const gameOverScreen =
+document.getElementById("gameOver");
+
+const finalScore =
+document.getElementById("finalScore");
+
+/* =========================
+STATE
+========================= */
+
+let score;
+let hp;
+let fuel;
+let gameOver;
+
+const camera = {
+
+    x:0,
+    y:0
+};
+
+/* =========================
+INPUT
+========================= */
+
+const keys = {};
+
+addEventListener("keydown",e=>{
+
+    keys[e.code] = true;
+});
+
+addEventListener("keyup",e=>{
+
+    keys[e.code] = false;
+});
+
+/* =========================
+JOYSTICK
+========================= */
+
+const joystick =
+document.getElementById("joystick");
+
+const stick =
+document.getElementById("stick");
+
+const joy = {
+
+    active:false,
+    x:0,
+    y:0
+};
+
+function handleJoystick(e){
+
+    const touch = e.touches[0];
+
+    const rect =
+    joystick.getBoundingClientRect();
+
+    const centerX =
+    rect.left + rect.width/2;
+
+    const centerY =
+    rect.top + rect.height/2;
+
+    let dx =
+    touch.clientX - centerX;
+
+    let dy =
+    touch.clientY - centerY;
+
+    const dist =
+    Math.min(Math.hypot(dx,dy),40);
+
+    const angle =
+    Math.atan2(dy,dx);
+
+    joy.x =
+    Math.cos(angle)*(dist/40);
+
+    joy.y =
+    Math.sin(angle)*(dist/40);
+
+    joy.active = true;
+
+    stick.style.transform =
+    `translate(
+    calc(-50% + ${joy.x*40}px),
+    calc(-50% + ${joy.y*40}px)
+    )`;
+}
+
+joystick.addEventListener(
+    "touchstart",
+    handleJoystick
+);
+
+joystick.addEventListener(
+    "touchmove",
+    handleJoystick
+);
+
+joystick.addEventListener(
+    "touchend",
+    ()=>{
+
+        joy.active = false;
+
+        joy.x = 0;
+        joy.y = 0;
+
+        stick.style.transform =
+        "translate(-50%,-50%)";
+    }
+);
+
+/* =========================
+SHIP
+========================= */
+
+let ship;
+
+function createShip(){
+
+    ship = {
+
+        x:WORLD/2,
+        y:WORLD/2,
+
+        vx:0,
+        vy:0,
+
+        size:22,
+
+        speed:0.55,
+
+        angle:0,
+
+        invincible:0
+    };
+}
+
+/* =========================
+BACKGROUND STARS
+========================= */
+
+let stars = [];
+
+function createStars(){
+
+    stars = [];
+
+    for(let i=0;i<1500;i++){
+
+        stars.push({
+
+            x:Math.random()*WORLD,
+            y:Math.random()*WORLD,
+
+            r:Math.random()*2
+        });
+    }
+}
+
+/* =========================
+PLANETS
+========================= */
+
+let planets = [];
+
+function createPlanets(){
+
+    planets = [];
+
+    for(let i=0;i<25;i++){
+
+        planets.push({
+
+            x:random(200,WORLD-200),
+            y:random(200,WORLD-200),
+
+            radius:random(50,100),
+
+            color:
+            `hsl(${random(0,360)},70%,50%)`,
+
+            orbitRadius:
+            random(100,180),
+
+            angle:
+            random(0,Math.PI*2),
+
+            orbitSpeed:
+            random(.002,.01)
+        });
+    }
+}
+
+/* =========================
+RESOURCES
+========================= */
+
+let starsCollect = [];
+let fuelOrbs = [];
+
+function createResources(){
+
+    starsCollect = [];
+    fuelOrbs = [];
+
+    /* GOLD STARS */
+
+    for(let i=0;i<45;i++){
+
+        starsCollect.push({
+
+            x:random(100,WORLD-100),
+            y:random(100,WORLD-100),
+
+            r:18
+        });
+    }
+
+    /* ENERGY ORBS */
+
+    for(let i=0;i<35;i++){
+
+        fuelOrbs.push({
+
+            x:random(100,WORLD-100),
+            y:random(100,WORLD-100),
+
+            r:14
+        });
+    }
+}
+
+/* =========================
+PARTICLES
+========================= */
+
+let particles = [];
+
+function createParticles(
+    x,
+    y,
+    color,
+    count
+){
+
+    for(let i=0;i<count;i++){
+
+        particles.push({
+
+            x,
+            y,
+
+            vx:random(-3,3),
+            vy:random(-3,3),
+
+            size:random(2,5),
+
+            life:60,
+
+            color
+        });
+    }
+}
+
+/* =========================
+INIT
+========================= */
+
+function init(){
+
+    score = 0;
+    hp = 5;
+    fuel = 100;
+
+    gameOver = false;
+
+    createShip();
+    createStars();
+    createPlanets();
+    createResources();
+
+    particles = [];
+
+    gameOverScreen.style.display =
+    "none";
+}
+
+init();
+
+/* =========================
+UPDATE SHIP
+========================= */
+
+function updateShip(){
+
+    let inputX = 0;
+    let inputY = 0;
+
+    if(keys["ArrowUp"] || keys["KeyW"])
+    inputY -= 1;
+
+    if(keys["ArrowDown"] || keys["KeyS"])
+    inputY += 1;
+
+    if(keys["ArrowLeft"] || keys["KeyA"])
+    inputX -= 1;
+
+    if(keys["ArrowRight"] || keys["KeyD"])
+    inputX += 1;
+
+    if(joy.active){
+
+        inputX = joy.x;
+        inputY = joy.y;
+    }
+
+    const len = Math.hypot(inputX,inputY);
+
+    if(len > 0){
+
+        inputX /= len;
+        inputY /= len;
+
+        ship.vx += inputX * ship.speed;
+        ship.vy += inputY * ship.speed;
+
+        fuel -= 0.02;
+
+        createParticles(
+            ship.x,
+            ship.y,
+            "orange",
+            1
+        );
+    }
+
+    ship.vx *= 0.985;
+    ship.vy *= 0.985;
+
+    ship.x += ship.vx;
+    ship.y += ship.vy;
+
+    /* ROTATE SHIP */
+
+    if(
+        Math.abs(ship.vx) > 0.05 ||
+        Math.abs(ship.vy) > 0.05
+    ){
+
+        ship.angle =
+        Math.atan2(ship.vy,ship.vx)
+        + Math.PI/2;
+    }
+
+    /* WORLD BORDER */
+
+    if(ship.x < 0){
+
+        ship.x = 0;
+        ship.vx *= -0.5;
+    }
+
+    else if(ship.x > WORLD){
+
+        ship.x = WORLD;
+        ship.vx *= -0.5;
+    }
+
+    if(ship.y < 0){
+
+        ship.y = 0;
+        ship.vy *= -0.5;
+    }
+
+    else if(ship.y > WORLD){
+
+        ship.y = WORLD;
+        ship.vy *= -0.5;
+    }
+
+    /* CAMERA */
+
+    camera.x +=
+    (ship.x - w/2 - camera.x)
+    * 0.08;
+
+    camera.y +=
+    (ship.y - h/2 - camera.y)
+    * 0.08;
+
+    /* INVINCIBLE */
+
+    if(ship.invincible > 0){
+
+        ship.invincible--;
+    }
+}
+
+/* =========================
+DRAW STARS
+========================= */
+
+function drawStars(){
+
+    ctx.fillStyle = "white";
+
+    stars.forEach(s=>{
+
+        ctx.beginPath();
+
+        ctx.arc(
+            s.x,
+            s.y,
+            s.r,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fill();
+    });
+}
+
+/* =========================
+BOUNDARY
+========================= */
+
+function drawBoundary(){
+
+    ctx.save();
+
+    ctx.strokeStyle = "#61dafb";
+
+    ctx.lineWidth = 10;
+
+    /* XÓA NÉT ĐỨT */
+
+    ctx.setLineDash([]);
+
+    /* GLOW */
+
+    ctx.shadowBlur = 25;
+    ctx.shadowColor = "#61dafb";
+
+    ctx.strokeRect(
+        0,
+        0,
+        WORLD,
+        WORLD
+    );
+
+    ctx.restore();
+}
+
+/* =========================
+PLANETS
+========================= */
+
+function drawPlanets(){
+
+    planets.forEach(p => {
+
+        /* PLANET */
+
+        const g =
+        ctx.createRadialGradient(
+            p.x - p.radius/3,
+            p.y - p.radius/3,
+            5,
+            p.x,
+            p.y,
+            p.radius
+        );
+
+        g.addColorStop(0,"#fff");
+        g.addColorStop(.2,p.color);
+        g.addColorStop(1,"#000");
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            p.radius,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle = g;
+
+        ctx.shadowBlur = 40;
+        ctx.shadowColor = p.color;
+
+        ctx.fill();
+
+        /* COLLISION */
+
+        const dx = ship.x - p.x;
+        const dy = ship.y - p.y;
+
+        const distToPlanet =
+        Math.hypot(dx,dy);
+
+        if(distToPlanet < p.radius + 15){
+
+            const angle =
+            Math.atan2(dy,dx);
+
+            ship.x =
+            p.x +
+            Math.cos(angle) *
+            (p.radius + 15);
+
+            ship.y =
+            p.y +
+            Math.sin(angle) *
+            (p.radius + 15);
+
+            ship.vx *= -0.5;
+            ship.vy *= -0.5;
+
+            fuel -= 0.1;
+        }
+
+        /* MOON */
+
+        const moonX =
+        p.x +
+        Math.cos(p.angle) *
+        p.orbitRadius;
+
+        const moonY =
+        p.y +
+        Math.sin(p.angle) *
+        p.orbitRadius;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            moonX,
+            moonY,
+            10,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle = "#ddd";
+
+        ctx.fill();
+
+        p.angle += p.orbitSpeed;
+
+        const distToMoon =
+        Math.hypot(
+            ship.x - moonX,
+            ship.y - moonY
+        );
+
+        if(
+            distToMoon < ship.size &&
+            ship.invincible <= 0
+        ){
+
+            hp--;
+
+            ship.invincible = 120;
+
+            createParticles(
+                ship.x,
+                ship.y,
+                "red",
+                20
+            );
+
+            ship.x = WORLD/2;
+            ship.y = WORLD/2;
+
+            ship.vx = 0;
+            ship.vy = 0;
+        }
+    });
+}
+
+/* =========================
+RESOURCES
+========================= */
+
+function drawResources(){
+
+    /* GOLD STARS */
+
+    starsCollect.forEach((s,index)=>{
+
+        ctx.save();
+
+        ctx.translate(s.x,s.y);
+
+        ctx.beginPath();
+
+        for(let i=0;i<5;i++){
+
+            ctx.lineTo(
+                Math.cos((18+i*72)/180*Math.PI)*s.r,
+                -Math.sin((18+i*72)/180*Math.PI)*s.r
+            );
+
+            ctx.lineTo(
+                Math.cos((54+i*72)/180*Math.PI)*(s.r/2),
+                -Math.sin((54+i*72)/180*Math.PI)*(s.r/2)
+            );
+        }
+
+        ctx.closePath();
+
+        ctx.fillStyle = "gold";
+
+        ctx.shadowBlur = 40;
+        ctx.shadowColor = "gold";
+
+        ctx.fill();
+
+        ctx.restore();
+
+        const dist =
+        Math.hypot(
+            ship.x-s.x,
+            ship.y-s.y
+        );
+
+        if(dist < 35){
+
+            score++;
+
+            createParticles(
+                s.x,
+                s.y,
+                "gold",
+                35
+            );
+
+            starsCollect[index] = {
+
+                x:random(100,WORLD-100),
+                y:random(100,WORLD-100),
+
+                r:18
+            };
+        }
+    });
+
+    /* ENERGY ORBS */
+
+    fuelOrbs.forEach((f,index)=>{
+
+        ctx.save();
+
+        ctx.beginPath();
+
+        ctx.arc(
+            f.x,
+            f.y,
+            f.r,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle = "#00ff99";
+
+        ctx.shadowBlur = 45;
+        ctx.shadowColor = "#00ff99";
+
+        ctx.fill();
+
+        /* CORE */
+
+        ctx.beginPath();
+
+        ctx.arc(
+            f.x,
+            f.y,
+            f.r/2,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle = "white";
+
+        ctx.globalAlpha = .8;
+
+        ctx.fill();
+
+        ctx.restore();
+
+        const dist =
+        Math.hypot(
+            ship.x-f.x,
+            ship.y-f.y
+        );
+
+        if(dist < 30){
+
+            fuel += 35;
+
+            if(fuel > 100){
+
+                fuel = 100;
+            }
+
+            createParticles(
+                f.x,
+                f.y,
+                "#00ff99",
+                45
+            );
+
+            fuelOrbs[index] = {
+
+                x:random(100,WORLD-100),
+                y:random(100,WORLD-100),
+
+                r:14
+            };
+        }
+    });
+}
+
+/* =========================
+PARTICLES
+========================= */
+
+function drawParticles(){
+
+    for(let i=particles.length-1;i>=0;i--){
+
+        const p = particles[i];
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        p.life--;
+
+        ctx.save();
+
+        ctx.globalAlpha =
+        p.life/60;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            p.size,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle = p.color;
+
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = p.color;
+
+        ctx.fill();
+
+        ctx.restore();
+
+        if(p.life <= 0){
+
+            particles.splice(i,1);
+        }
+    }
+}
+
+/* =========================
+SHIP
+========================= */
+
+function drawShip(){
+
+    ctx.save();
+
+    ctx.translate(
+        ship.x,
+        ship.y
+    );
+
+    ctx.rotate(ship.angle);
+
+    const g =
+    ctx.createLinearGradient(
+        0,-20,
+        0,20
+    );
+
+    g.addColorStop(0,"#fff");
+    g.addColorStop(1,"#61dafb");
+
+    ctx.fillStyle = g;
+
+    ctx.shadowBlur = 30;
+    ctx.shadowColor = "#61dafb";
+
+    ctx.beginPath();
+
+    ctx.moveTo(0,-22);
+    ctx.lineTo(15,18);
+    ctx.lineTo(0,8);
+    ctx.lineTo(-15,18);
+
+    ctx.closePath();
+
+    ctx.fill();
+
+    /* ENGINE */
+
+    ctx.beginPath();
+
+    ctx.moveTo(-5,18);
+
+    ctx.lineTo(
+        0,
+        30+Math.random()*10
+    );
+
+    ctx.lineTo(5,18);
+
+    ctx.fillStyle = "orange";
+
+    ctx.fill();
+
+    ctx.restore();
+}
+
+/* =========================
+UI
+========================= */
+
+function updateUI(){
+
+    scoreEl.textContent = score;
+
+    hpEl.textContent = hp;
+
+    fuelEl.textContent =
+    Math.floor(fuel);
+}
+
+/* =========================
+GAME OVER
+========================= */
+
+function checkGameOver(){
+
+    if(fuel <= 0 || hp <= 0){
+
+        gameOver = true;
+
+        finalScore.textContent =
+        `Final Score: ${score}`;
+
+        gameOverScreen.style.display =
+        "flex";
+    }
+}
+
+/* =========================
+DRAW
+========================= */
+
+function draw(){
+
+    ctx.clearRect(0,0,w,h);
+
+    ctx.save();
+
+    ctx.translate(
+        -camera.x,
+        -camera.y
+    );
+
+    drawStars();
+
+    drawBoundary();
+
+    drawPlanets();
+
+    drawResources();
+
+    drawParticles();
+
+    drawShip();
+
+    ctx.restore();
+}
+
+/* =========================
+UPDATE
+========================= */
+
+function update(){
+
+    if(gameOver) return;
+
+    updateShip();
+
+    updateUI();
+
+    checkGameOver();
+}
+
+/* =========================
+LOOP
+========================= */
+
+function loop(){
+
+    update();
+
+    draw();
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+function restartGame(){
+
+    init();
+}
+
+</script>
+
+</body>
+</html>
